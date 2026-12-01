@@ -643,6 +643,14 @@ function assignOptionsBody(opts: AssignDomainOptions): Record<string, unknown> {
 }
 
 /** Job references a domain mutation may return (assign / apply / bulk-assign). */
+export type UnlinkMode = "remove" | "forget";
+
+export interface BulkUnlinkResponse extends DomainJobsResponse {
+  unlinked: number;
+  warnings: string[];
+  skipped: { id: string; error?: string }[];
+}
+
 export interface DomainJobsResponse {
   message?: string;
   job?: Job | null;
@@ -1767,6 +1775,26 @@ class ApiClient {
     return this.request<{ deleted: number; warnings?: string[] } & DomainJobsResponse>("/api/domains/bulk/delete", {
       method: "POST",
       body: JSON.stringify({ domain_ids: domainIds }),
+    });
+  }
+
+  /**
+   * Unlink domains from their machines and forget their nginx config (nothing re-applies them).
+   * mode "remove" (default) also deletes their nginx files on the machine (one job per machine);
+   * "forget" leaves the machine untouched (offline / already gone).
+   */
+  async bulkUnlinkDomains(domainIds: string[], mode: UnlinkMode = "remove"): Promise<BulkUnlinkResponse> {
+    return this.request<BulkUnlinkResponse>("/api/domains/bulk/unlink", {
+      method: "POST",
+      body: JSON.stringify({ domain_ids: domainIds, mode }),
+    });
+  }
+
+  /** Remove leftover nginx files of domains that exist on the machine but aren't linked to it. */
+  async purgeMachineDomainFiles(machineId: string, fqdns: string[]): Promise<DomainJobsResponse> {
+    return this.request<DomainJobsResponse>(`/api/machines/${encodeURIComponent(machineId)}/domains/purge`, {
+      method: "POST",
+      body: JSON.stringify({ fqdns }),
     });
   }
 

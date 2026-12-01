@@ -330,6 +330,10 @@ func (h *DomainsHandler) assignDomainCore(id uuid.UUID, req AssignDomainRequest,
 		}
 	}
 	if req.MachineID == nil {
+		// Unassigning forgets the nginx config too, so nothing can silently re-apply it.
+		if _, err := tx.Exec("DELETE FROM domain_config_links WHERE domain_id = $1", id); err != nil {
+			return nil, fmt.Errorf("failed to unlink config: %w", err)
+		}
 		tx.Exec(`UPDATE domains SET apply_status = CASE WHEN apply_status = 'removing' THEN 'removing' ELSE NULL END WHERE id = $1`, id)
 	}
 

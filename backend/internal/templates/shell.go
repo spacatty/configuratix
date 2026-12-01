@@ -130,6 +130,29 @@ func NormalizeFQDN(s string) (string, error) {
 	return ascii, nil
 }
 
+// NormalizeFQDNList normalizes a comma-separated list of domain names (deduplicated, order kept).
+func NormalizeFQDNList(s string) (string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		n, err := NormalizeFQDN(part)
+		if err != nil {
+			return "", verr("domains", "%s", err.Error())
+		}
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	if len(out) == 0 {
+		return "", verr("domains", "no domain names given")
+	}
+	return strings.Join(out, ","), nil
+}
+
 // ValidEmail accepts RFC 5322 addr-spec addresses (no display name, no control characters).
 func ValidEmail(s string) bool {
 	if s == "" || len(s) > 254 || strings.ContainsAny(s, "\x00\r\n\t ") {
@@ -163,6 +186,8 @@ func validateVar(def VariableDef, value string) (string, error) {
 	switch def.Name {
 	case "domain":
 		return NormalizeFQDN(value)
+	case "domains":
+		return NormalizeFQDNList(value)
 	case "port", "https_port", "http_port":
 		if !ValidPort(value) {
 			return "", verr(def.Name, "%s must be a port number between 1 and 65535 (got %q)", def.Name, value)

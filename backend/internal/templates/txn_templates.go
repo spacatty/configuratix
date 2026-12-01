@@ -1,5 +1,7 @@
 package templates
 
+import "strings"
+
 // Transactional configuration templates.
 //
 // These templates only use exec/file steps with on_error "stop", so they behave identically on
@@ -155,28 +157,35 @@ echo "Applied $CONFIG_PATH"
 exit 0
 `
 
-var removeDomainScript = `
-DOMAIN='{{domain}}'
+// removeDomainsScript removes the nginx files of one or more domains (comma-separated DOMAINS)
+// in a single transaction and regenerates the consolidated passthrough config once. Leftover
+// markers with mixed PROXY protocol settings never block a removal (CFX_PT_TOLERATE_MIXED).
+var removeDomainsScript = `
+DOMAINS='{{domains}}'
 CFX_TXN='{{txn}}'
 ` + TxnShellLib + `
 trap cfx_txn_trap EXIT
 set -e
 CFX_SUCCESS_RESULT="removed"
+CFX_PT_TOLERATE_MIXED=1
 
 STREAM_DIR="/etc/nginx/stream.d"
 CONFIG_FILE="$STREAM_DIR/configuratix-passthrough-manual.conf"
 HTTP_CONFIG_FILE="/etc/nginx/conf.d/configuratix/passthrough-manual-http.conf"
-MARKER="$STREAM_DIR/passthrough-$DOMAIN.conf"
-SITE="/etc/nginx/conf.d/configuratix/$DOMAIN.conf"
 DNS_MGMT_CONFIG="$STREAM_DIR/configuratix-passthrough.conf"
 DNS_MGMT_HTTP_CONFIG="/etc/nginx/conf.d/configuratix/passthrough-dns-http.conf"
 
-echo "=== Remove domain $DOMAIN (txn $CFX_TXN) ==="
-cfx_backup "$MARKER" "$SITE" "$SITE.disabled" "$SITE.bak" "$CONFIG_FILE" "$HTTP_CONFIG_FILE" \
-    "$DNS_MGMT_CONFIG" "$DNS_MGMT_CONFIG.disabled-by-manual" \
-    "$DNS_MGMT_HTTP_CONFIG" "$DNS_MGMT_HTTP_CONFIG.disabled-by-manual"
-rm -f -- "$MARKER" "$SITE" "$SITE.disabled" "$SITE.bak"
-echo "Removed nginx files for $DOMAIN"
+IFS=',' read -r -a CFX_DOMAIN_LIST <<< "$DOMAINS"
+echo "=== Remove ${#CFX_DOMAIN_LIST[@]} domain(s) (txn $CFX_TXN) ==="
+cfx_backup "$CONFIG_FILE" "$HTTP_CONFIG_FILE"     "$DNS_MGMT_CONFIG" "$DNS_MGMT_CONFIG.disabled-by-manual"     "$DNS_MGMT_HTTP_CONFIG" "$DNS_MGMT_HTTP_CONFIG.disabled-by-manual"
+for DOMAIN in "${CFX_DOMAIN_LIST[@]}"; do
+    [ -n "$DOMAIN" ] || continue
+    MARKER="$STREAM_DIR/passthrough-$DOMAIN.conf"
+    SITE="/etc/nginx/conf.d/configuratix/$DOMAIN.conf"
+    cfx_backup "$MARKER" "$SITE" "$SITE.disabled" "$SITE.bak"
+    rm -f -- "$MARKER" "$SITE" "$SITE.disabled" "$SITE.bak"
+    echo "Removed nginx files for $DOMAIN"
+done
 
 if [ -f "$CONFIG_FILE" ] || [ -f "$HTTP_CONFIG_FILE" ] || ls "$STREAM_DIR"/passthrough-*.conf >/dev/null 2>&1; then
     # Regenerate the consolidated manual passthrough config from the remaining markers.
@@ -189,6 +198,9 @@ echo "Testing nginx configuration..."
 ` + activateNginxShell + `
 exit 0
 `
+
+// removeDomainScript is the single-domain form (kept for the remove_domain template).
+var removeDomainScript = strings.Replace(removeDomainsScript, "DOMAINS='{{domains}}'", "DOMAINS='{{domain}}'", 1)
 
 // installStagedNginxScript installs one staged file at TARGET with backup/test/restore.
 var installStagedNginxScript = `
@@ -475,6 +487,21 @@ func init() {
 		OnError: "stop",
 		Steps: []Step{
 			{Action: "exec", Command: removeDomainScript, Timeout: 120},
+		},
+	})
+
+	add(&CommandTemplate{
+		ID:          "remove_domains",
+		Name:        "Remove Domain Configurations",
+		Description: "Remove nginx configuration for several domains (HTTP and passthrough) in one transaction and regenerate the consolidated config once; restores on failure",
+		Category:    "domains",
+		Variables: []VariableDef{
+			{Name: "domains", Type: "string", Required: true, Description: "Comma-separated domain names to remove"},
+			txnVar,
+		},
+		OnError: "stop",
+		Steps: []Step{
+			{Action: "exec", Command: removeDomainsScript, Timeout: 180},
 		},
 	})
 

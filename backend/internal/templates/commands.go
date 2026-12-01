@@ -154,10 +154,23 @@ if [ ${#HTTPS_TARGETS[@]} -eq 0 ]; then
 fi
 
 if [ "$PROXY_PROTOCOL_ENABLED" = "true" ] && [ "$PROXY_PROTOCOL_DISABLED" = "true" ]; then
-    echo "ERROR: Mixed HTTPS PROXY protocol settings detected in manual passthrough markers."
-    echo "Nginx stream uses one shared listen 443 server, so PROXY protocol cannot be enabled for only some SNI domains."
-    echo "Set all passthrough domains on this proxy to the same HTTPS PROXY protocol setting, or split them across different proxy machines/IPs."
-    exit 1
+    if [ "${CFX_PT_TOLERATE_MIXED:-0}" = "1" ]; then
+        # Removal must never be blocked by the remaining domains: keep the listener's current setting.
+        if [ -f "$CONFIG_FILE" ] && grep -q "proxy_protocol on;" "$CONFIG_FILE"; then
+            PROXY_PROTOCOL_ENABLED=true
+        else
+            PROXY_PROTOCOL_ENABLED=false
+        fi
+        echo "WARNING: remaining passthrough markers mix HTTPS PROXY protocol settings; keeping the current listener setting (proxy_protocol=$PROXY_PROTOCOL_ENABLED)."
+        echo "WARNING: remove or re-apply the conflicting passthrough domains so they all use the same setting."
+    else
+        echo "ERROR: Mixed HTTPS PROXY protocol settings detected in manual passthrough markers."
+        echo "Nginx stream uses one shared listen 443 server, so PROXY protocol cannot be enabled for only some SNI domains."
+        echo "Set all passthrough domains on this proxy to the same HTTPS PROXY protocol setting, or split them across different proxy machines/IPs."
+        echo "Markers in $STREAM_DIR that are no longer linked can be removed from the machine's Domains tab."
+        CFX_FAIL_REASON="mixed HTTPS PROXY protocol settings across passthrough markers in $STREAM_DIR"
+        exit 1
+    fi
 fi
 
 PT_BACKUP_DIR=$(mktemp -d)

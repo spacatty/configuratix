@@ -172,6 +172,19 @@ func OnJobFinished(ctx context.Context, db *database.DB, jobID string) {
 	vars := payloadVars(j.Payload)
 	entityID := j.EntityID.String
 
+	if j.Action.String == "remove_domains" {
+		// Bulk unlink: the domains are already forgotten; record the removal outcome on them.
+		if success {
+			_, _ = db.ExecContext(ctx, `UPDATE domains SET apply_status = NULL, last_apply_error = NULL, updated_at = NOW()
+				WHERE last_job_id = $1`, j.ID)
+		} else {
+			// The domain is already unlinked: keep the reason visible without flagging it as a failed
+			// apply. Leftover files can be purged from the machine's Domains tab.
+			_, _ = db.ExecContext(ctx, `UPDATE domains SET apply_status = NULL, last_apply_error = $2, updated_at = NOW()
+				WHERE last_job_id = $1`, j.ID, "Unlinked, but removing its files from the machine failed: "+errMsg)
+		}
+	}
+
 	switch j.EntityType.String {
 	case "domain":
 		handleDomain(ctx, db, j, success, errMsg)
@@ -210,10 +223,10 @@ func handleDomain(ctx context.Context, db *database.DB, j jobRow, success bool, 
 					last_applied_at = NOW(),
 					status = CASE WHEN status = 'idle' AND assigned_machine_id IS NOT NULL THEN 'linked' ELSE status END,
 					updated_at = NOW()
-				WHERE id::text = $1 AND (last_job_id = $2 OR last_job_id IS NULL)`, j.EntityID.String, j.ID)
+				WHERE id::text = $1 AND assigned_machine_id IS NOT NULL AND (last_job_id = $2 OR last_job_id IS NULL)`, j.EntityID.String, j.ID)
 		} else {
 			_, _ = db.ExecContext(ctx, `UPDATE domains SET apply_status = 'failed', last_apply_error = $3, updated_at = NOW()
-				WHERE id::text = $1 AND (last_job_id = $2 OR last_job_id IS NULL)`, j.EntityID.String, j.ID, errMsg)
+				WHERE id::text = $1 AND assigned_machine_id IS NOT NULL AND (last_job_id = $2 OR last_job_id IS NULL)`, j.EntityID.String, j.ID, errMsg)
 		}
 	}
 }

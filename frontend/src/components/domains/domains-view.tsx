@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { RowSelectionState } from "@tanstack/react-table";
-import { FolderOpen, Globe, HeartPulse, Link2, Network, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
+import { FolderOpen, Globe, HeartPulse, Link2, Network, Plus, RefreshCw, RotateCw, Trash2, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 import { api, type Domain, type DomainGroup, type DomainGroupWithCount, type HealthCheckRules } from "@/lib/api";
@@ -27,6 +27,7 @@ import {
 
 import { AssignDomainDialog } from "./assign-domain-dialog";
 import { BulkHealthCheckDialog } from "./bulk-health-check-dialog";
+import { UnlinkDomainsDialog } from "./unlink-domains-dialog";
 import { CreateDomainsDialog } from "./create-domains-dialog";
 import { buildDomainColumns, type DomainRowActions } from "./domain-columns";
 import { DomainGroupsDialog } from "./domain-groups-dialog";
@@ -52,6 +53,7 @@ type DialogState =
   | { kind: "groups"; ids: string[] }
   | { kind: "health"; id: string }
   | { kind: "bulkHealth"; ids: string[] }
+  | { kind: "unlink"; ids: string[] }
   | { kind: "notes"; id: string }
   | null;
 
@@ -196,6 +198,7 @@ export function DomainsView() {
   const [sheetId, setSheetId] = React.useState<string | null>(null);
   const [retrying, setRetrying] = React.useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = React.useState<"apply" | null>(null);
+  const bulkClearRef = React.useRef<(() => void) | null>(null);
 
   const dialogDomains = React.useMemo(
     () => (dialog && "ids" in dialog ? (dialog.ids.map((id) => byId.get(id)).filter(Boolean) as Domain[]) : []),
@@ -251,24 +254,7 @@ export function DomainsView() {
     [markApplying, trackDomainJobs, refreshDomains]
   );
 
-  const unassign = React.useCallback(
-    async (d: Domain) => {
-      let jobIds: string[] = [];
-      const ok = await confirm({
-        title: `Unassign ${d.fqdn}?`,
-        description: `The nginx config is removed from ${d.machine_name ?? "the machine"} and nginx is reloaded. The domain stays in the list.`,
-        confirmText: "Unassign",
-        destructive: true,
-        onConfirm: async () => {
-          jobIds = extractJobIds(await api.assignDomain(d.id, null, null));
-        },
-      });
-      if (!ok) return;
-      if (!trackDomainJobs(jobIds, `Remove ${d.fqdn} from ${d.machine_name ?? "machine"}`)) toast.success(`${d.fqdn} unassigned`);
-      void refreshDomains();
-    },
-    [confirm, trackDomainJobs, refreshDomains]
-  );
+  const unassign = React.useCallback((d: Domain) => setDialog({ kind: "unlink", ids: [d.id] }), []);
 
   const remove = React.useCallback(
     async (d: Domain) => {
@@ -320,7 +306,7 @@ export function DomainsView() {
       open: (d) => setSheetId(d.id),
       assign: (d) => setDialog({ kind: "assign", ids: [d.id] }),
       reapply: (d) => void reapply(d),
-      unassign: (d) => void unassign(d),
+      unassign: (d) => unassign(d),
       checkHealth: (d) => void checkHealth(d),
       healthSettings: (d) => setDialog({ kind: "health", id: d.id }),
       groups: (d) => setDialog({ kind: "groups", ids: [d.id] }),
@@ -536,6 +522,17 @@ export function DomainsView() {
               <FolderOpen />
               Add to group
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                bulkClearRef.current = clear;
+                setDialog({ kind: "unlink", ids: rows.map((r) => r.id) });
+              }}
+            >
+              <Unlink />
+              Unlink…
+            </Button>
             <Button size="sm" variant="destructive" onClick={() => void bulkDelete(rows, clear)}>
               <Trash2 />
               Delete
@@ -601,6 +598,16 @@ export function DomainsView() {
         onManagePresets={openPresets}
       />
 
+      <UnlinkDomainsDialog
+        open={dialog?.kind === "unlink"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        domains={dialog?.kind === "unlink" ? dialogDomains : []}
+        onDone={() => {
+          bulkClearRef.current?.();
+          bulkClearRef.current = null;
+          void refreshDomains();
+        }}
+      />
       <BulkHealthCheckDialog
         open={dialog?.kind === "bulkHealth"}
         onOpenChange={(o) => !o && setDialog(null)}

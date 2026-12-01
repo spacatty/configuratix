@@ -140,6 +140,7 @@ func main() {
 	apiRouter.HandleFunc("/machines/{id}/nginx/expected", machineNginxHandler.GetMachineNginxExpected).Methods("GET", "OPTIONS")
 	apiRouter.HandleFunc("/machines/{id}/nginx/test", machineNginxHandler.TestMachineNginx).Methods("POST", "OPTIONS")
 	apiRouter.HandleFunc("/machines/{id}/nginx/reload", machineNginxHandler.ReloadMachineNginx).Methods("POST", "OPTIONS")
+	apiRouter.HandleFunc("/machines/{id}/domains/purge", machineNginxHandler.PurgeMachineDomainFiles).Methods("POST", "OPTIONS")
 
 	configsHandler := handlers.NewConfigsHandler(db)
 	apiRouter.HandleFunc("/machines/{id}/configs", configsHandler.ListConfigs).Methods("GET", "OPTIONS")
@@ -189,6 +190,7 @@ func main() {
 	apiRouter.HandleFunc("/domains", domainsHandler.CreateDomain).Methods("POST", "OPTIONS")
 	apiRouter.HandleFunc("/domains/bulk/assign", domainsHandler.BulkAssignDomains).Methods("POST", "OPTIONS")
 	apiRouter.HandleFunc("/domains/bulk/delete", domainsHandler.BulkDeleteDomains).Methods("POST", "OPTIONS")
+	apiRouter.HandleFunc("/domains/bulk/unlink", domainsHandler.BulkUnlinkDomains).Methods("POST", "OPTIONS")
 	apiRouter.HandleFunc("/domains/bulk/check", domainsHandler.BulkCheckDomains).Methods("POST", "OPTIONS")
 	apiRouter.HandleFunc("/domains/bulk/health-check", domainsHandler.BulkHealthCheck).Methods("POST", "OPTIONS")
 	apiRouter.HandleFunc("/domains/{id}", domainsHandler.GetDomain).Methods("GET", "OPTIONS")

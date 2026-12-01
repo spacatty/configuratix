@@ -161,6 +161,12 @@ func TemplateTitle(templateID string, vars map[string]string) string {
 		return "Remove nginx config · " + v("domain")
 	case "remove_domain":
 		return "Remove domain · " + v("domain")
+	case "remove_domains":
+		list := strings.Split(v("domains"), ",")
+		if len(list) == 1 {
+			return "Remove domain · " + list[0]
+		}
+		return fmt.Sprintf("Remove %d domains · %s, …", len(list), list[0])
 	case "issue_ssl_cert":
 		return "Issue SSL certificate · " + v("domain")
 	case "apply_passthrough_domain":

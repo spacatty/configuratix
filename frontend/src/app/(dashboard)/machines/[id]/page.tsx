@@ -19,6 +19,7 @@ import { OverviewTab } from "@/components/machines/detail/overview-tab";
 import { SecurityTab } from "@/components/machines/detail/security-tab";
 import { LogsTab } from "@/components/machines/detail/logs-tab";
 import { JobsTab } from "@/components/machines/detail/jobs-tab";
+import { DomainsTab } from "@/components/machines/detail/domains-tab";
 import { ToolsTab } from "@/components/machines/detail/tools-tab";
 import { isAgentUpdating, liveness, type FleetMachine } from "@/components/machines/utils";
 
@@ -37,6 +38,7 @@ const PHPRuntimeTab = dynamic(() => import("@/components/php-runtime-tab").then(
 
 const TABS = [
   { value: "overview", label: "Overview" },
+  { value: "domains", label: "Domains" },
   { value: "nginx", label: "Nginx & configs" },
   { value: "security", label: "Security" },
   { value: "terminal", label: "Terminal" },
@@ -169,6 +171,10 @@ function MachineDetail({ id }: { id: string }) {
             onNotesSaved={(notes) => setMachine((m) => (m ? { ...m, notes_md: notes } : m))}
             updatedAt={machineQ.updatedAt}
           />
+        </TabsContent>
+
+        <TabsContent value="domains">
+          <DomainsTab machineId={machine.id} machineName={name} active={tab === "domains"} />
         </TabsContent>
 
         <TabsContent value="nginx" forceMount={visited.has("nginx") ? true : undefined} hidden={tab !== "nginx"}>

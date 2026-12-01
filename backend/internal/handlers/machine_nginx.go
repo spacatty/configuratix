@@ -347,6 +347,22 @@ func (h *MachineNginxHandler) annotate(machineID uuid.UUID, resp *machineNginxRe
 
 	for i := range resp.Files {
 		f := &resp.Files[i]
+		if f.Category == "configuratix_stream" {
+			// Manual passthrough markers: /etc/nginx/stream.d/passthrough-<fqdn>.conf
+			base, _ := stripStateSuffix(f.Name)
+			if strings.HasPrefix(base, "passthrough-") && strings.HasSuffix(base, ".conf") {
+				fq := strings.TrimSuffix(strings.TrimPrefix(base, "passthrough-"), ".conf")
+				if idx, ok := byFQDN[strings.ToLower(fq)]; ok {
+					d := domains[idx]
+					f.DomainFQDN = &d.FQDN
+					f.DomainID = &d.ID
+					f.NginxConfigID = d.ConfigID
+				} else {
+					f.DomainFQDN = &fq
+				}
+			}
+			continue
+		}
 		if f.Category != "configuratix_domain" {
 			continue
 		}
